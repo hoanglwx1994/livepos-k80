@@ -1,0 +1,19 @@
+{
+  "name": "LivePOS K80 - Chốt đơn Livestream",
+  "short_name": "LivePOS K80",
+  "description": "Chốt đơn Livestream Facebook, tự động nhắn tin gộp mã & in bill K80 qua Wi-Fi/LAN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#edf1f5",
+  "theme_color": "#279b37",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

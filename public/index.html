@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="LivePOS K80" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#279b37" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>LivePOS K80 - Chốt đơn Livestream</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- PWA Install Banner (Android Chrome native prompt) -->
+    <div class="pwa-install-banner hidden" id="pwaInstallBanner">
+      <span>📲 Cài <b>LivePOS K80</b> ra màn hình chính điện thoại để dùng như app thật</span>
+      <button class="btn btn-order is-ordered" id="btnPwaInstall" style="padding:6px 10px;font-size:12px;">Cài ngay</button>
+    </div>
+
+    <!-- =========================================================
+         SCREEN 1: CHỌN KÊNH FACEBOOK (giống ảnh 1 TPos)
+         ========================================================= -->
+    <section class="screen-view hidden" id="screenChannels">
+      <header class="top-header fb-blue">
+        <div class="header-left">
+          <button class="icon-btn" id="btnChannelsBack" title="Quay lại">←</button>
+          <span class="header-title">Chọn kênh facebook</span>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" data-open-qr title="Mở trên iPhone / Android (QR)">📱</button>
+          <button class="icon-btn" data-open-settings title="Cài đặt Máy in & Facebook App">⚙️</button>
+        </div>
+      </header>
+
+      <div class="fb-connect-card">
+        <div class="fb-connect-title">
+          <span class="fb-logo-circle">f</span>
+          <span>Kết nối với Facebook</span>
+        </div>
+        <p class="fb-connect-desc">
+          Đăng nhập Facebook và cấp quyền quản lý Fanpage để tự động tải danh sách Fanpage, bài Live / bài đăng và nhắn tin chốt đơn.
+        </p>
+        <button class="btn-fb-login" id="btnFbOAuthLogin">
+          <span style="font-family:Georgia,serif;font-size:20px;font-weight:900;">f</span>
+          <span>Đăng nhập facebook</span>
+        </button>
+        <p class="hint-text" id="fbLoginHint" style="margin-top:12px;">
+          Chỉ cần đăng nhập 1 lần trên máy tính PC, tất cả điện thoại iPhone/Android chung Wi-Fi sẽ tự động hiện danh sách Fanpage.
+        </p>
+      </div>
+
+      <div class="channels-card">
+        <h3>Kênh đã kết nối</h3>
+        <div id="connectedChannelsList"></div>
+      </div>
+
+      <div class="channels-card">
+        <h3>Chế độ dùng thử (không cần Facebook)</h3>
+        <div class="channel-page-row" id="btnOpenSimMode" style="padding-left:8px;">
+          <div class="channel-left">
+            <div class="avatar" style="background:#ff9800;width:40px;height:40px;">🧪</div>
+            <div>
+              <div class="channel-name">Phiên Live thử nghiệm (Giả lập)</div>
+              <div class="channel-sub">Test in máy K80, gộp tin nhắn & xuất Excel ngay</div>
+            </div>
+          </div>
+          <span style="color:#90a4ae;font-size:18px;">›</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SCREEN 2: DANH SÁCH BÀI LIVE / BÀI ĐĂNG FANPAGE (giống ảnh 2 TPos)
+         ========================================================= -->
+    <section class="screen-view hidden" id="screenPageFeed">
+      <header class="top-header">
+        <div class="header-left">
+          <button class="icon-btn" id="btnFeedBack" title="Chọn kênh Facebook">←</button>
+          <button class="page-header-pill" id="btnSwitchPageFromFeed">
+            <span class="page-header-avatar" id="feedPageAvatar">P</span>
+            <span id="feedPageName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Fanpage</span>
+            <span>▾</span>
+          </button>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" data-open-qr title="Kết nối điện thoại (QR)">📱</button>
+          <button class="icon-btn" data-open-settings title="Cài đặt">⚙️</button>
+        </div>
+      </header>
+
+      <div class="feed-toolbar">
+        <select class="feed-type-select" id="feedTypeSelect">
+          <option value="live">Bài live</option>
+          <option value="post">Bài đăng</option>
+        </select>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn btn-outline" id="btnRefreshFeed" style="padding:6px 12px;">↻ Tải lại</button>
+        </div>
+      </div>
+
+      <div class="feed-list" id="pageFeedList"></div>
+    </section>
+
+    <!-- =========================================================
+         SCREEN 3: TẠO ĐƠN HÀNG / COMMENT LIVESTREAM (giống ảnh 3 TPos)
+         ========================================================= -->
+    <section class="screen-view" id="screenOrders">
+      <header class="top-header">
+        <div class="header-left">
+          <button class="icon-btn" id="btnOrdersBack" title="Quay lại danh sách Live / Kênh Facebook">←</button>
+          <span class="header-title" id="headerTitle">Tạo đơn hàng</span>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" id="btnExportExcel" title="Xuất Excel đơn đã chốt">📊</button>
+          <button class="icon-btn" data-open-qr title="Mở trên iPhone / Android (QR)">📱</button>
+          <button class="icon-btn" id="btnToggleSearch" title="Tìm bình luận">🔍</button>
+          <button class="icon-btn" data-open-settings title="Cài đặt Máy in & Facebook">⚙️</button>
+        </div>
+      </header>
+
+      <div class="sub-toolbar">
+        <div class="sub-left">
+          <span class="total-count" id="totalCommentsCount">0</span>
+          <select class="filter-select" id="commentFilter">
+            <option value="all">Tất cả bình luận</option>
+            <option value="unconfirmed">Chưa tạo đơn</option>
+            <option value="confirmed">Đã tạo đơn</option>
+          </select>
+          <button class="status-pill sim" id="liveStatusPill" title="Bấm để bật/tắt lấy comment">Giả lập</button>
+        </div>
+        <div class="sub-right">
+          <button class="session-btn" id="btnSessionPicker">Kênh FB ▾</button>
+        </div>
+      </div>
+
+      <div class="search-bar hidden" id="searchBar">
+        <input type="text" id="searchInput" placeholder="Tìm theo tên khách, ID (KH001) hoặc nội dung comment..." />
+        <button class="btn btn-outline" id="btnClearSearch">Xóa</button>
+      </div>
+
+      <main class="comment-list" id="commentList"></main>
+
+      <!-- Bottom Floating Action Bar (Screen 3 only) -->
+      <div class="bottom-fab-bar">
+        <button class="fab-square" id="btnOrdersDrawer" title="Danh sách đơn đã chốt">
+          <span class="fab-badge" id="ordersCountBadge">0</span>
+          <span>Đơn chốt</span>
+        </button>
+        <div class="fab-right-group">
+          <button class="fab-sim" id="btnOpenSimulate" title="Thêm bình luận giả lập để test">+ Giả lập</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Floating Blue Toast Notification -->
+    <div class="toast-bar hidden" id="toastBar">
+      <span id="toastText">Thông báo</span>
+      <button class="toast-close" id="toastClose">Đóng</button>
+    </div>
+  </div>
+
+  <!-- Modal: Customer Info & Confirmed Orders -->
+  <div class="modal-backdrop hidden" id="modalCustomer">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="custModalTitle">Thông tin khách hàng</h2>
+        <button class="modal-close" data-close="modalCustomer">×</button>
+      </div>
+      <div class="modal-body" id="custModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: All Confirmed Orders, Live Revenue & Excel Export -->
+  <div class="modal-backdrop hidden" id="modalOrders">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Doanh thu & Đơn chốt (<span id="ordersModalCount">0</span>)</h2>
+        <button class="modal-close" data-close="modalOrders">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="revenueSummaryBox" class="revenue-grid"></div>
+        <div class="form-row">
+          <button class="btn btn-order is-ordered" id="btnDownloadExcelModal">📥 Xuất file Excel (.xlsx)</button>
+        </div>
+        <div id="ordersModalList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Invoice + QR Image Preview & Send Messenger -->
+  <div class="modal-backdrop hidden" id="modalInvoicePreview">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Ảnh hóa đơn + QR thanh toán</h2>
+        <button class="modal-close" data-close="modalInvoicePreview">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="receipt-preview-wrap">
+          <img id="invoicePreviewImg" alt="Hóa đơn khách hàng" style="max-width:340px;" />
+        </div>
+        <div class="form-row">
+          <button class="btn btn-order" id="btnSendInvoiceMessengerNow">📤 Gửi Messenger ngay</button>
+          <a class="btn btn-info" id="btnDownloadInvoiceImg" download="hoa-don.png" style="text-decoration:none;">⬇️ Tải ảnh</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Receipt K80 Preview -->
+  <div class="modal-backdrop hidden" id="modalReceipt">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Xem trước phiếu in K80</h2>
+        <button class="modal-close" data-close="modalReceipt">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="receipt-preview-wrap">
+          <img id="receiptPreviewImg" alt="Phiếu K80" />
+        </div>
+        <div class="form-row">
+          <button class="btn btn-order" id="btnReceiptPrintNow">🖨️ In ra máy K80</button>
+          <button class="btn btn-outline" data-close="modalReceipt">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Simulate Comment -->
+  <div class="modal-backdrop hidden" id="modalSimulate">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Giả lập bình luận Live (Test)</h2>
+        <button class="modal-close" data-close="modalSimulate">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Tên khách hàng (để trống sẽ chọn ngẫu nhiên)</label>
+          <input type="text" id="simCustomerName" placeholder="VD: Kim Xuan Nguyen" />
+        </div>
+        <div class="form-group">
+          <label>Nội dung bình luận</label>
+          <input type="text" id="simMessage" placeholder="VD: hoa80, 80/hoa, 80.hoa, top90..." />
+        </div>
+        <div class="form-row">
+          <button class="btn btn-order" id="btnSendSimComment">Gửi bình luận test</button>
+          <button class="btn btn-info" id="btnQuickSimRandom">⚡ Ngẫu nhiên</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Settings (Printer K80 + Payment QR + Facebook + Supabase) -->
+  <div class="modal-backdrop hidden" id="modalSettings">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Cài đặt Hệ thống</h2>
+        <button class="modal-close" data-close="modalSettings">×</button>
+      </div>
+      <div class="modal-body">
+        <!-- Payment QR Settings -->
+        <div class="section-card">
+          <p class="section-title">💳 QR thanh toán & Phí ship mặc định</p>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Tên Shop (in trên hóa đơn & bill)</label>
+              <input type="text" id="setShopName" placeholder="VD: 2hand PHAN" />
+            </div>
+            <div class="form-group">
+              <label>Phí ship mặc định (VNĐ)</label>
+              <input type="number" id="setDefaultShip" value="0" step="1000" placeholder="VD: 30000" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Ảnh mã QR chuyển khoản của shop</label>
+            <input type="file" id="setPaymentQrFile" accept="image/*" />
+            <div id="qrUploadPreviewWrap"></div>
+          </div>
+          <div class="form-group">
+            <label>Thông tin STK / Ngân hàng (hiển thị dưới QR)</label>
+            <textarea id="setPaymentBankInfo" rows="2" placeholder="VD: Vietcombank - 0123456789 - NGUYEN VAN A"></textarea>
+          </div>
+        </div>
+
+        <!-- Printer Settings -->
+        <div class="section-card">
+          <p class="section-title">🖨️ Máy in nhiệt K80 (mạng LAN / Wi-Fi)</p>
+          <div class="form-row">
+            <div class="form-group" style="flex:2;">
+              <label>Địa chỉ IP máy in</label>
+              <input type="text" id="setPrinterIp" placeholder="VD: 192.168.1.200" />
+            </div>
+            <div class="form-group" style="flex:1;">
+              <label>Cổng (Port)</label>
+              <input type="number" id="setPrinterPort" value="9100" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Khổ giấy</label>
+            <select id="setPaperWidth">
+              <option value="80">K80 (80mm - phổ biến)</option>
+              <option value="58">K58 (58mm)</option>
+            </select>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="setAutoCut" checked /> Tự động cắt giấy sau khi in
+          </label>
+          <div class="form-row">
+            <button class="btn btn-info" id="btnScanPrinter">🔍 Quét tìm IP máy in</button>
+            <button class="btn btn-order" id="btnTestPrint">🖨️ In thử K80</button>
+          </div>
+          <div id="scanPrinterResult" class="hint-text"></div>
+        </div>
+
+        <!-- Facebook Settings -->
+        <div class="section-card">
+          <p class="section-title">📘 Cấu hình nút "Đăng nhập Facebook" (nhập 1 lần)</p>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Facebook App ID</label>
+              <input type="text" id="setFbAppId" placeholder="ID ứng dụng Meta" />
+            </div>
+            <div class="form-group">
+              <label>Facebook App Secret</label>
+              <input type="password" id="setFbAppSecret" placeholder="Mã bí mật ứng dụng Meta" />
+            </div>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="setAutoMessage" checked /> Tự động nhắn tin gộp mã khi bấm Tạo đơn
+          </label>
+          <details style="margin-top:4px;">
+            <summary class="hint-text" style="cursor:pointer;font-weight:700;">Tuỳ chọn nâng cao: Dán nhanh Page Access Token thủ công</summary>
+            <div class="form-group" style="margin-top:8px;">
+              <textarea id="setFbToken" rows="2" placeholder="Dán Page Access Token nếu muốn kết nối nhanh..."></textarea>
+            </div>
+            <button class="btn btn-info" id="btnVerifyFb" style="margin-top:6px;">Liên kết bằng Token</button>
+            <div id="fbConnectedInfo" class="hint-text" style="margin-top:6px;"></div>
+          </details>
+        </div>
+
+        <!-- Supabase Cloud Storage Settings -->
+        <div class="section-card">
+          <p class="section-title">☁️ Lưu trữ dữ liệu đám mây Supabase (tuỳ chọn)</p>
+          <div class="form-group">
+            <label>Supabase Project URL</label>
+            <input type="text" id="setSupabaseUrl" placeholder="https://xxxxx.supabase.co" />
+          </div>
+          <div class="form-group">
+            <label>Supabase API Key (service_role hoặc anon key)</label>
+            <input type="password" id="setSupabaseKey" placeholder="eyJhbGciOi..." />
+          </div>
+          <div class="form-row">
+            <button class="btn btn-info" id="btnTestSupabase">🔌 Kiểm tra kết nối Supabase</button>
+          </div>
+          <div id="supabaseTestResult" class="hint-text"></div>
+        </div>
+
+        <button class="btn btn-order is-ordered" id="btnSaveSettings">💾 Lưu tất cả cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: QR Connect Phone (iOS & Android PWA) -->
+  <div class="modal-backdrop hidden" id="modalQr">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Mở trên iPhone / Android (WebApp)</h2>
+        <button class="modal-close" data-close="modalQr">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="qr-box">
+          <img id="lanQrImg" alt="QR Code" />
+          <div id="lanUrlsList" style="margin-top:8px;font-weight:700;color:#1976d2;"></div>
+        </div>
+        <p class="hint-text">
+          <b>1. Quét mã QR</b> bằng Camera iPhone hoặc Android (đang bắt chung Wi-Fi với modem của PC).<br />
+          <b>2. Trên iPhone (Safari):</b> Bấm nút <b>Chia sẻ</b> → <b>Thêm vào MH chính</b>.<br />
+          <b>3. Trên Android (Chrome):</b> Bấm nút <b>Cài ngay</b> trên thanh xanh (hoặc menu ⋮ → <b>Cài đặt ứng dụng</b>).
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script src="/receipt-renderer.js"></script>
+  <script src="/invoice-renderer.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

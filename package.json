@@ -1,0 +1,61 @@
+{
+  "name": "livepos-k80",
+  "version": "1.0.0",
+  "description": "Phần mềm chốt đơn Livestream Facebook Fanpage, tự động nhắn tin gộp mã & in bill nhiệt K80 qua mạng LAN từ iPhone/Android/PC",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "node server.js",
+    "electron": "electron .",
+    "build:win": "electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "vn.livepos.k80",
+    "productName": "LivePOS K80",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "lib/**/*",
+      "public/**/*",
+      "server.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "LivePOS-K80-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LivePOS K80"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "hoanglwx1994",
+        "repo": "livepos-k80",
+        "releaseType": "release"
+      }
+    ]
+  }
+}
