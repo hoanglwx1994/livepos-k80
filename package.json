@@ -1,6 +1,6 @@
 {
   "name": "livepos-k80",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Phần mềm chốt đơn Livestream Facebook Fanpage, tự động nhắn tin gộp mã & in bill nhiệt K80 qua mạng LAN từ iPhone/Android/PC",
   "main": "electron/main.js",
   "scripts": {

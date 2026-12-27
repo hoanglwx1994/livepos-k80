@@ -148,39 +148,65 @@ function createApp(port = Number(process.env.PORT) || 3000) {
     }));
   }
 
+  const IS_VERCEL = Boolean(process.env.VERCEL);
+
+  function getOAuthRedirectUri(req) {
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const host = req.headers['x-forwarded-host'] || req.get('host') || `localhost:${port}`;
+    return `${proto}://${host}/auth/facebook/callback`;
+  }
+
+  function renderOAuthCallbackHtml({ ok, error = '' }) {
+    const payload = JSON.stringify({ type: 'fb_login_done', ok, error });
+    const fallbackUrl = ok ? '/?fb_login=ok' : `/?fb_error=${encodeURIComponent(error)}`;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Facebook Login</title></head>
+      <body style="font-family:sans-serif;text-align:center;padding:40px;">
+        <h3>${ok ? '✅ Đăng nhập Facebook thành công!' : '❌ Lỗi đăng nhập Facebook'}</h3>
+        <p>${ok ? 'Đang quay lại ứng dụng...' : String(error || '').replace(/</g, '&lt;')}</p>
+        <script>
+          if (window.opener && !window.opener.closed) {
+            window.opener.postMessage(${payload}, '*');
+            setTimeout(() => window.close(), 300);
+          } else {
+            window.location.href = ${JSON.stringify(fallbackUrl)};
+          }
+        </script>
+      </body></html>`;
+  }
+
   // --- Facebook OAuth Login Routes ---
   app.get('/auth/facebook/login', (req, res) => {
     const settings = store.getState().settings;
     const appId = (settings.fbAppId || process.env.FB_APP_ID || '').trim();
     if (!appId) {
-      return res.redirect('/?fb_error=' + encodeURIComponent('Chưa cấu hình Facebook App ID & App Secret trong Cài đặt.'));
+      return res.send(renderOAuthCallbackHtml({ ok: false, error: 'Chưa cấu hình Facebook App ID & App Secret trong Cài đặt.' }));
     }
-    const redirectUri = `http://localhost:${port}/auth/facebook/callback`;
+    const redirectUri = getOAuthRedirectUri(req);
     try {
       const loginUrl = fb.buildOAuthLoginUrl({ appId, redirectUri, stateToken: 'livepos_k80' });
       res.redirect(loginUrl);
     } catch (err) {
-      res.redirect('/?fb_error=' + encodeURIComponent(err.message));
+      res.send(renderOAuthCallbackHtml({ ok: false, error: err.message }));
     }
   });
 
   app.get('/auth/facebook/callback', async (req, res) => {
     const { code, error, error_description } = req.query;
-    if (error) return res.redirect('/?fb_error=' + encodeURIComponent(error_description || error));
-    if (!code) return res.redirect('/?fb_error=' + encodeURIComponent('Không nhận được mã xác thực từ Facebook.'));
+    if (error) return res.send(renderOAuthCallbackHtml({ ok: false, error: error_description || error }));
+    if (!code) return res.send(renderOAuthCallbackHtml({ ok: false, error: 'Không nhận được mã xác thực từ Facebook.' }));
 
     const settings = store.getState().settings;
     const appId = (settings.fbAppId || process.env.FB_APP_ID || '').trim();
     const appSecret = (settings.fbAppSecret || process.env.FB_APP_SECRET || '').trim();
-    const redirectUri = `http://localhost:${port}/auth/facebook/callback`;
+    const redirectUri = getOAuthRedirectUri(req);
 
     try {
       const account = await fb.completeOAuthLogin({ appId, appSecret, redirectUri, code });
       store.upsertFbAccount(account);
       broadcast('fb_accounts_updated', { userName: account.userName, pageCount: account.pages.length });
-      res.redirect('/?fb_login=ok');
+      res.send(renderOAuthCallbackHtml({ ok: true }));
     } catch (err) {
-      res.redirect('/?fb_error=' + encodeURIComponent(err.message));
+      res.send(renderOAuthCallbackHtml({ ok: false, error: err.message }));
     }
   });
 
@@ -188,10 +214,12 @@ function createApp(port = Number(process.env.PORT) || 3000) {
   app.get('/api/state', async (req, res) => {
     const state = store.getState();
     const activeSession = store.getActiveSession();
-    const lan = await getLanInfo();
+    const lan = IS_VERCEL ? { primaryUrl: '', urls: [], qrDataUrl: null, port } : await getLanInfo();
     const revenue = activeSession ? store.getSessionRevenue(activeSession.id) : null;
     res.json({
       appVersion: pkg.version,
+      isVercel: IS_VERCEL,
+      oauthCallbackUrl: getOAuthRedirectUri(req),
       settings: {
         ...state.settings,
         hasFbAppConfig: Boolean((state.settings.fbAppId || process.env.FB_APP_ID) && (state.settings.fbAppSecret || process.env.FB_APP_SECRET))
@@ -393,22 +421,46 @@ function createApp(port = Number(process.env.PORT) || 3000) {
       const { order, customerOrders, cumulativeMessage, session } = store.createOrderFromComment(sessionId, commentId);
       const settings = store.getState().settings;
 
-      // 1. Print K80
+      // 1. Print K80 (direct LAN on PC, or Cloud Print Queue via Supabase when on Vercel)
       let printResult = { status: 'skipped', error: null };
       if (!skipPrint && settings.autoPrintOnOrder !== false) {
-        if (settings.printerIp && settings.printerIp.trim()) {
-          try {
-            const buf = escposBase64
-              ? Buffer.from(escposBase64, 'base64')
-              : printer.buildFallbackTextEscPos({
-                  customerId: order.customerId,
-                  customerName: order.customerName,
-                  dateTimeStr: new Date(order.commentCreatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }),
-                  offsetLabel: order.offsetLabel,
-                  comment: order.message,
-                  autoCut: settings.autoCut !== false
-                });
+        const buf = escposBase64
+          ? Buffer.from(escposBase64, 'base64')
+          : printer.buildFallbackTextEscPos({
+              customerId: order.customerId,
+              customerName: order.customerName,
+              dateTimeStr: new Date(order.commentCreatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }),
+              offsetLabel: order.offsetLabel,
+              comment: order.message,
+              autoCut: settings.autoCut !== false
+            });
 
+        if (IS_VERCEL) {
+          if (settings.supabaseUrl && settings.supabaseKey) {
+            try {
+              await supa.enqueuePrintJob(settings, {
+                sessionId,
+                customerId: order.customerId,
+                customerName: order.customerName,
+                commentText: order.message,
+                escposBase64: buf.toString('base64')
+              });
+              printResult = { status: 'queued_cloud', error: null };
+              store.updateOrderStatus(sessionId, order.id, {
+                printStatus: 'printed',
+                printError: null,
+                printCount: (order.printCount || 0) + 1
+              });
+            } catch (err) {
+              printResult = { status: 'error', error: err.message };
+              store.updateOrderStatus(sessionId, order.id, { printStatus: 'error', printError: err.message });
+            }
+          } else {
+            printResult = { status: 'preview', error: 'Cần cấu hình Supabase để gửi lệnh in từ Vercel về PC' };
+            store.updateOrderStatus(sessionId, order.id, { printStatus: 'preview', printError: null });
+          }
+        } else if (settings.printerIp && settings.printerIp.trim()) {
+          try {
             await printer.sendRawToPrinter(settings.printerIp, settings.printerPort || 9100, buf);
             printResult = { status: 'printed', error: null };
             store.updateOrderStatus(sessionId, order.id, {
@@ -731,6 +783,18 @@ function createApp(port = Number(process.env.PORT) || 3000) {
             comment: 'hoa80 - Ket noi may in thanh cong!',
             autoCut: settings.autoCut !== false
           });
+
+      if (IS_VERCEL) {
+        await supa.enqueuePrintJob(settings, {
+          sessionId: 'test',
+          customerId: 'KH001',
+          customerName: 'In thử từ Vercel',
+          commentText: 'Test Print Cloud',
+          escposBase64: buf.toString('base64')
+        });
+        return res.json({ ok: true, message: 'Đã gửi lệnh in thử qua Cloud tới máy PC ở nhà!' });
+      }
+
       await printer.sendRawToPrinter(ip, port, buf);
       res.json({ ok: true, message: `Đã gửi lệnh in thử tới ${ip}:${port}` });
     } catch (err) {
@@ -739,10 +803,19 @@ function createApp(port = Number(process.env.PORT) || 3000) {
   });
 
   app.get('/api/printer/scan', async (req, res) => {
+    if (IS_VERCEL) {
+      return res.json({
+        ok: true,
+        printers: [],
+        scannedSubnets: [],
+        note: 'Đang chạy trên Cloud (Vercel) — hãy quét tìm IP máy in trực tiếp trên app PC ở nhà.'
+      });
+    }
     try {
       const port = Number(req.query.port) || 9100;
-      const printers = await printer.scanLanPrinters(port);
-      res.json({ ok: true, printers });
+      const customSubnet = (req.query.subnet || '').trim();
+      const result = await printer.scanLanPrinters(port, { includeUpstreamSubnets: true, customSubnet });
+      res.json({ ok: true, printers: result.printers, scannedSubnets: result.scannedSubnets });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
@@ -773,8 +846,39 @@ function createApp(port = Number(process.env.PORT) || 3000) {
   return { app, stopPolling };
 }
 
+function startCloudPrintWorker() {
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy) return;
+    const settings = store.getState().settings;
+    if (!settings?.supabaseUrl || !settings?.supabaseKey || !settings?.printerIp) return;
+
+    busy = true;
+    try {
+      const jobs = await supa.fetchPendingPrintJobs(settings);
+      for (const job of jobs) {
+        try {
+          const buf = Buffer.from(job.escpos_base64, 'base64');
+          await printer.sendRawToPrinter(settings.printerIp, settings.printerPort || 9100, buf);
+          await supa.markPrintJob(settings, job.id, 'printed');
+          console.log(`[CloudPrint] Đã in phiếu ${job.customer_id} (${job.customer_name}) -> ${settings.printerIp}`);
+        } catch (err) {
+          await supa.markPrintJob(settings, job.id, 'error', err.message).catch(() => {});
+          console.error(`[CloudPrint] Lỗi in job ${job.id}:`, err.message);
+        }
+      }
+    } catch (_) {
+      // Ignore transient network errors while polling
+    } finally {
+      busy = false;
+    }
+  }, 1500);
+  return () => clearInterval(timer);
+}
+
 function startServer(port = Number(process.env.PORT) || 3000) {
   const { app, stopPolling } = createApp(port);
+  const stopCloudPrint = startCloudPrintWorker();
   return new Promise((resolve, reject) => {
     const server = app.listen(port, '0.0.0.0', () => {
       const lanIps = printer.getLocalLanIps();
@@ -785,8 +889,16 @@ function startServer(port = Number(process.env.PORT) || 3000) {
       for (const item of lanIps) {
         console.log(`  Trên iPhone/Android: http://${item.ip}:${port}  (${item.interfaceName})`);
       }
+      console.log('  Cloud Print Bridge : Tự động lắng nghe lệnh in từ Supabase');
       console.log('=======================================================\n');
-      resolve({ server, port, stopPolling });
+      resolve({
+        server,
+        port,
+        stopPolling: () => {
+          stopPolling();
+          stopCloudPrint();
+        }
+      });
     });
     server.on('error', reject);
   });

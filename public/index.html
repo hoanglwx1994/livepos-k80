@@ -306,11 +306,15 @@
               <option value="58">K58 (58mm)</option>
             </select>
           </div>
+          <div class="form-group">
+            <label>Dải IP Modem chính (tuỳ chọn nếu PC cắm qua cục Mesh phụ)</label>
+            <input type="text" id="setCustomSubnet" placeholder="Mặc định tự quét 192.168.1 / 0 / 100 / 123..." />
+          </div>
           <label class="checkbox-row">
             <input type="checkbox" id="setAutoCut" checked /> Tự động cắt giấy sau khi in
           </label>
           <div class="form-row">
-            <button class="btn btn-info" id="btnScanPrinter">🔍 Quét tìm IP máy in</button>
+            <button class="btn btn-info" id="btnScanPrinter">🔍 Quét tìm IP máy in (cả Mesh)</button>
             <button class="btn btn-order" id="btnTestPrint">🖨️ In thử K80</button>
           </div>
           <div id="scanPrinterResult" class="hint-text"></div>
@@ -318,7 +322,7 @@
 
         <!-- Facebook Settings -->
         <div class="section-card">
-          <p class="section-title">📘 Cấu hình nút "Đăng nhập Facebook" (nhập 1 lần)</p>
+          <p class="section-title">📘 Cấu hình cửa sổ "Đăng nhập Facebook" (nhập 1 lần)</p>
           <div class="form-row">
             <div class="form-group">
               <label>Facebook App ID</label>
@@ -329,6 +333,7 @@
               <input type="password" id="setFbAppSecret" placeholder="Mã bí mật ứng dụng Meta" />
             </div>
           </div>
+          <div class="hint-text" id="fbOAuthUriHint" style="background:#eef5ff;padding:8px 10px;border-radius:6px;"></div>
           <label class="checkbox-row">
             <input type="checkbox" id="setAutoMessage" checked /> Tự động nhắn tin gộp mã khi bấm Tạo đơn
           </label>

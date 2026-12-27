@@ -145,6 +145,8 @@
   // --- Load full state ---
   async function refreshState() {
     const data = await api('/api/state');
+    state.isVercel = Boolean(data.isVercel);
+    state.oauthCallbackUrl = data.oauthCallbackUrl || `${location.origin}/auth/facebook/callback`;
     state.settings = data.settings;
     state.fbAccounts = data.fbAccounts || [];
     state.activePageId = data.activePageId;
@@ -935,6 +937,8 @@
     $('setSupabaseKey').value = s.supabaseKey || '';
     $('supabaseTestResult').textContent = '';
     $('fbConnectedInfo').innerHTML = s.fbPageId ? `✅ Fanpage đang chọn: <b>${escapeHtml(s.fbPageName || s.fbPageId)}</b>` : '';
+    const cbUri = state.oauthCallbackUrl || `${location.origin}/auth/facebook/callback`;
+    $('fbOAuthUriHint').innerHTML = `🔗 Link <b>Valid OAuth Redirect URI</b> để dán vào Meta App:<br/><code>${escapeHtml(cbUri)}</code>`;
     $('scanPrinterResult').textContent = '';
     openModal('modalSettings');
   }
@@ -953,6 +957,20 @@
     showToast('Đang tải file Excel (.xlsx)...', 'success');
   }
 
+  // Listen for Facebook Login Popup completion
+  window.addEventListener('message', (event) => {
+    if (event.data?.type === 'fb_login_done') {
+      if (event.data.ok) {
+        refreshState().then(() => {
+          setScreen('channels');
+          showToast('Đăng nhập Facebook thành công! Chọn Fanpage để bắt đầu.', 'success', 5000);
+        });
+      } else {
+        showToast(`Lỗi đăng nhập Facebook: ${event.data.error || 'Thất bại'}`, 'error', 7000);
+      }
+    }
+  });
+
   // --- Wire Navigation & Event Listeners ---
   $('btnOrdersBack').addEventListener('click', () => {
     if (state.activePageId && state.fbAccounts.length > 0) {
@@ -969,17 +987,21 @@
   $('btnSwitchPageFromFeed').addEventListener('click', () => setScreen('channels'));
 
   $('btnFbOAuthLogin').addEventListener('click', () => {
-    const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const isHttpsOrLocal = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     if (!state.settings.hasFbAppConfig) {
       openSettingsModal();
-      showToast('Vui lòng nhập Facebook App ID & App Secret 1 lần duy nhất rồi bấm Lưu.', 'info', 5000);
+      showToast('Nhập Facebook App ID & App Secret 1 lần duy nhất rồi bấm Lưu, sau đó bấm Đăng nhập Facebook sẽ mở cửa sổ đăng nhập!', 'info', 6000);
       return;
     }
-    if (!isLocalhost) {
-      showToast('Vui lòng bấm "Đăng nhập facebook" trên màn hình máy tính PC 1 lần, danh sách Fanpage sẽ tự đồng bộ sang điện thoại!', 'info', 6000);
+    if (!isHttpsOrLocal) {
+      showToast('Hãy mở qua link HTTPS (chotdon.vercel.app) hoặc bấm Đăng nhập Facebook trên PC 1 lần để mở cửa sổ đăng nhập!', 'info', 6000);
       return;
     }
-    window.location.href = '/auth/facebook/login';
+    const popup = window.open('/auth/facebook/login', 'fb_login_popup', 'width=520,height=680,menubar=no,toolbar=no,location=yes,status=no');
+    if (!popup) {
+      // Fallback if popup blocked on mobile Safari
+      window.location.href = '/auth/facebook/login';
+    }
   });
 
   $('btnOpenSimMode').addEventListener('click', async () => {
@@ -1136,15 +1158,21 @@
 
   $('btnScanPrinter').addEventListener('click', async () => {
     const resEl = $('scanPrinterResult');
-    resEl.textContent = 'Đang quét mạng LAN tìm máy in cổng 9100 (3-5 giây)...';
+    resEl.textContent = 'Đang quét cả dải mạng Mesh và Modem chính (192.168.1 / 0 / 100 / 123...) cổng 9100 (khoảng 5-8 giây)...';
     try {
       const port = Number($('setPrinterPort').value) || 9100;
-      const data = await api(`/api/printer/scan?port=${port}`);
+      const customSubnet = ($('setCustomSubnet')?.value || '').trim();
+      const data = await api(`/api/printer/scan?port=${port}&subnet=${encodeURIComponent(customSubnet)}`);
+      if (data.note) {
+        resEl.textContent = data.note;
+        return;
+      }
+      const scannedInfo = data.scannedSubnets?.length ? ` (Đã quét: ${data.scannedSubnets.map((s) => s + '.x').join(', ')})` : '';
       if (!data.printers || data.printers.length === 0) {
-        resEl.textContent = 'Không tìm thấy máy in nào mở cổng 9100.';
+        resEl.innerHTML = `Không tìm thấy máy in nào mở cổng ${port}${escapeHtml(scannedInfo)}.<br/>Mẹo: Tắt máy in → giữ nút <b>FEED</b> → bật nguồn để xem dòng <b>IP Address</b> in trên giấy rồi gõ tay vào ô trên.`;
       } else {
         resEl.innerHTML =
-          'Tìm thấy máy in: ' +
+          `Tìm thấy máy in${escapeHtml(scannedInfo)}: ` +
           data.printers
             .map((p) => `<button class="btn btn-info" style="padding:3px 8px;font-size:12px;margin:2px;" data-pick-ip="${escapeHtml(p.ip)}">${escapeHtml(p.ip)}</button>`)
             .join('');
@@ -1173,18 +1201,18 @@
       paperWidth: Number($('setPaperWidth').value) || 80,
       autoCut: $('setAutoCut').checked
     });
-    if (!ip) {
+    if (!ip && !state.isVercel) {
       $('receiptPreviewImg').src = receipt.previewDataUrl;
       openModal('modalReceipt');
       showToast('Chưa nhập IP máy in — hiển thị bản xem trước K80', 'info');
       return;
     }
     try {
-      await api('/api/printer/test', {
+      const r = await api('/api/printer/test', {
         method: 'POST',
         body: JSON.stringify({ printerIp: ip, printerPort: port, escposBase64: receipt.escposBase64 })
       });
-      showToast(`Đã gửi lệnh in thử tới ${ip}:${port}!`, 'success');
+      showToast(r.message || `Đã gửi lệnh in thử tới ${ip}:${port}!`, 'success');
     } catch (err) {
       showToast(err.message, 'error', 5000);
     }
