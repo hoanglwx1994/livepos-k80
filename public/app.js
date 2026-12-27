@@ -166,11 +166,11 @@
   // =========================================================
   function renderChannelsScreen() {
     const container = $('connectedChannelsList');
-    const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const isHttpsOrLocal = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 
-    $('fbLoginHint').innerHTML = isLocalhost
-      ? 'Bấm nút <b>Đăng nhập facebook</b> để cấp quyền Fanpage. Sau khi đăng nhập xong, iPhone/Android chung Wi-Fi sẽ tự động đồng bộ danh sách Fanpage!'
-      : 'Lưu ý: Facebook chỉ cho đăng nhập trực tiếp từ máy tính PC (<code>localhost</code>). Hãy bấm nút Đăng nhập Facebook trên màn hình PC 1 lần, danh sách Fanpage sẽ hiện ngay ở đây!';
+    $('fbLoginHint').innerHTML = isHttpsOrLocal
+      ? 'Bấm nút <b>Đăng nhập facebook</b> để mở cửa sổ đăng nhập và tự động tải danh sách Fanpage, bài Live / bài đăng!'
+      : 'Lưu ý: Facebook chỉ cho đăng nhập qua <b>HTTPS (Vercel)</b> hoặc máy tính PC (<code>localhost</code>).';
 
     if (!state.fbAccounts || state.fbAccounts.length === 0) {
       container.innerHTML = `<p class="hint-text" style="padding:8px 0;">Chưa có kênh Facebook nào được kết nối. Hãy bấm <b>Đăng nhập facebook</b> ở trên.</p>`;
