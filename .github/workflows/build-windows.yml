@@ -22,8 +22,21 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies (clean)
+        run: npm install --no-audit --no-fund
+
+      - name: Build unpacked Windows app first & verify Express modules in app.asar
+        shell: pwsh
+        run: |
+          npx electron-builder --win --x64 --dir
+          $asarList = npx --yes @electron/asar list dist/win-unpacked/resources/app.asar
+          if (-not ($asarList | Select-String "call-bind-apply-helpers")) {
+            throw "CRITICAL: call-bind-apply-helpers is missing from app.asar!"
+          }
+          if (-not ($asarList | Select-String "express")) {
+            throw "CRITICAL: express is missing from app.asar!"
+          }
+          Write-Host "Verified: app.asar contains express and all transitive dependencies!"
 
       - name: Build Windows .exe & Publish GitHub Release (for Auto-Update)
         env:

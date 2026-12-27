@@ -72,6 +72,7 @@ function createWindow() {
     minWidth: 380,
     minHeight: 600,
     title: 'LivePOS K80 - Chốt đơn Livestream',
+    icon: path.join(__dirname, 'tray-icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,
@@ -100,8 +101,8 @@ function createWindow() {
 }
 
 function createTray() {
-  // Simple green 16x16 PNG data URL for system tray icon (works without external .ico dependency)
-  const icon = nativeImage.createEmpty();
+  const iconPath = path.join(__dirname, 'tray-icon.png');
+  const icon = nativeImage.createFromPath(iconPath);
   tray = new Tray(icon);
   tray.setToolTip(`LivePOS K80 (Đang chạy cổng ${PORT})`);
 
